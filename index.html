@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MTR Real-Time Arrival</title>
+  <style>
+    body {
+      font-family: 'Segoe UI', Arial, sans-serif;
+      margin: 0;
+      padding: 20px;
+      background-color: #f5f5f5;
+      color: #333;
+    }
+    h1 {
+      text-align: center;
+      color: #1a1a1a;
+    }
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+    .lines {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      justify-content: center;
+      margin-bottom: 30px;
+    }
+    .line-btn {
+      padding: 10px 16px;
+      border: none;
+      border-radius: 8px;
+      color: white;
+      font-weight: bold;
+      cursor: pointer;
+      transition: transform 0.2s;
+    }
+    .line-btn:hover {
+      transform: scale(1.05);
+    }
+    .line-btn.active {
+      box-shadow: 0 0 0 3px #fff, 0 0 0 6px rgba(0,0,0,0.3);
+    }
+    .stations {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+      gap: 12px;
+      margin-bottom: 40px;
+    }
+    .station-btn {
+      padding: 12px;
+      background: white;
+      border: 1px solid #ddd;
+      border-radius: 8px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .station-btn:hover {
+      background: #eee;
+    }
+    .station-btn.active {
+      border-color: #007bff;
+      background: #e7f3ff;
+      font-weight: bold;
+    }
+    .result {
+      background: white;
+      border-radius: 12px;
+      padding: 20px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+      display: none;
+    }
+    .result.show {
+      display: block;
+    }
+    .platforms {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+    }
+    @media (max-width: 768px) {
+      .platforms {
+        grid-template-columns: 1fr;
+      }
+    }
+    .platform {
+      border: 2px solid #ccc;
+      border-radius: 10px;
+      padding: 16px;
+    }
+    .platform h3 {
+      margin-top: 0;
+      padding-bottom: 8px;
+      border-bottom: 2px solid;
+    }
+    .first-train {
+      background: #f0f8ff;
+      padding: 10px;
+      border-radius: 6px;
+      margin-top: 10px;
+      font-size: 0.95em;
+      color: #0056b3;
+    }
+    .trains {
+      list-style: none;
+      padding: 0;
+      margin: 12px 0 0;
+    }
+    .train {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 0;
+      border-bottom: 1px dashed #ddd;
+    }
+    .train:last-child {
+      border-bottom: none;
+    }
+    .time {
+      font-size: 1.4em;
+      font-weight: bold;
+    }
+    .dest {
+      font-size: 1.1em;
+    }
+    .plat {
+      background: #333;
+      color: white;
+      padding: 4px 10px;
+      border-radius: 20px;
+      font-size: 0.9em;
+    }
+    .hurry {
+      font-size: 1.8em;
+      margin-right: 10px;
+      animation: run 1s infinite alternate;
+    }
+    @keyframes run {
+      0% { transform: translateX(0); }
+      100% { transform: translateX(8px); }
+    }
+    .status {
+      text-align: center;
+      margin-top: 20px;
+      font-style: italic;
+      color: #666;
+    }
+    .delay {
+      color: #d32f2f;
+      font-weight: bold;
+    }
+    .loading {
+      text-align: center;
+      color: #007bff;
+    }
+
+    /* Line colours */
+    .AEL { background: #007dc5; }
+    .TCL { background: #f58a28; }
+    .TML { background: #8c2d9a; }
+    .TKL { background: #933eb4; }
+    .EAL { background: #5ac3e4; }
+    .SIL { background: #c13e34; }
+    .TWL { background: #e2231a; }
+    .ISL { background: #0071c6; }
+    .KTL { background: #1cbcad; }
+    .DRL { background: #e6008b; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>MTR Real-Time Arrival Times</h1>
+
+    <div class="lines" id="lines"></div>
+
+    <div class="stations" id="stations"></div>
+
+    <div class="result" id="result">
+      <div class="loading" id="loading">Loading real-time data...</div>
+      <div id="content"></div>
+      <div class="status" id="status"></div>
+    </div>
+  </div>
+
+  <script>
+    // MTR Lines and Stations (English names, codes)
+    const mtrData = {
+      AEL: { name: "Airport Express", color: "#007dc5", stations: [
+        {code: "HOK", name: "Hong Kong"},
+        {code: "KOW", name: "Kowloon"},
+        {code: "TSY", name: "Tsing Yi"},
+        {code: "AIR", name: "Airport"},
+        {code: "AWE", name: "AsiaWorld-Expo"}
+      ]},
+      TCL: { name: "Tung Chung Line", color: "#f58a28", stations: [
+        {code: "TUC", name: "Tung Chung"},
+        {code: "SUN", name: "Sunny Bay"},
+        {code: "TSY", name: "Tsing Yi"},
+        {code: "LAK", name: "Lai King"},
+        {code: "NAM", name: "Nam Cheong"},
+        {code: "OLY", name: "Olympic"},
+        {code: "KOW", name: "Kowloon"},
+        {code: "HOK", name: "Hong Kong"}
+      ]},
+      TML: { name: "Tuen Ma Line", color: "#8c2d9a", stations: [
+        {code: "WKS", name: "Wu Kai Sha"},
+        {code: "MOS", name: "Ma On Shan"},
+        {code: "HKL", name: "Hin Keng"},
+        {code: "TKW", name: "Tai Wai"},
+        {code: "CKT", name: "Che Kung Temple"},
+        {code: "STW", name: "Sha Tin Wai"},
+        {code: "CIO", name: "City One"},
+        {code: "SHM", name: "Shek Mun"},
+        {code: "TIH", name: "Tai Shui Hang"},
+        {code: "HIU", name: "Heng On"},
+        {code: "LMC", name: "Lok Ma Chau"},
+        {code: "KSR", name: "Kai Tak"},
+        {code: "SUW", name: "Sung Wong Toi"},
+        {code: "TKO", name: "To Kwa Wan"},
+        {code: "HOM", name: "Ho Man Tin"},
+        {code: "HUH", name: "Hung Hom"},
+        {code: "ETS", name: "East Tsim Sha Tsui"},
+        {code: "AUS", name: "Austin"},
+        {code: "NAC", name: "Nam Cheong"},
+        {code: "MEF", name: "Mei Foo"},
+        {code: "TWW", name: "Tsuen Wan West"},
+        {code: "KSR", name: "Kam Sheung Road"},
+        {code: "YUL", name: "Yuen Long"},
+        {code: "LOP", name: "Long Ping"},
+        {code: "TIS", name: "Tin Shui Wai"}
+      ]},
+      TKL: { name: "Tseung Kwan O Line", color: "#933eb4", stations: [
+        {code: "POA", name: "Po Lam"},
+        {code: "HAH", name: "Hang Hau"},
+        {code: "TKO", name: "Tseung Kwan O"},
+        {code: "TIK", name: "Tiu Keng Leng"},
+        {code: "YAT", name: "Yau Tong"},
+        {code: "QUB", name: "Quarry Bay"},
+        {code: "NOP", name: "North Point"}
+      ]},
+      EAL: { name: "East Rail Line", color: "#5ac3e4", stations: [
+        {code: "ADM", name: "Admiralty"},
+        {code: "EXC", name: "Exhibition Centre"},
+        {code: "HUH", name: "Hung Hom"},
+        {code: "MKK", name: "Mong Kok East"},
+        {code: "KOT", name: "Kowloon Tong"},
+        {code: "TAW", name: "Tai Wo"},
+        {code: "TOP", name: "Tai Po Market"},
+        {code: "UST", name: "University"},
+        {code: "RAC", name: "Racecourse"},
+        {code: "FOT", name: "Fo Tan"},
+        {code: "SHT", name: "Sha Tin"},
+        {code: "TAW", name: "Tai Wai"},
+        {code: "SKM", name: "Shek Mun"},
+        {code: "LMC", name: "Lo Wu"},
+        {code: "LOW", name: "Lok Ma Chau"}
+      ]},
+      SIL: { name: "South Island Line", color: "#c13e34", stations: [
+        {code: "ADM", name: "Admiralty"},
+        {code: "OCP", name: "Ocean Park"},
+        {code: "WCH", name: "Wong Chuk Hang"},
+        {code: "LET", name: "Lei Tung"},
+        {code: "SOH", name: "South Horizons"}
+      ]},
+      TWL: { name: "Tsuen Wan Line", color: "#e2231a", stations: [
+        {code: "TSW", name: "Tsuen Wan"},
+        {code: "TWH", name: "Tsuen Wan West"},
+        {code: "MEF", name: "Mei Foo"},
+        {code: "LCK", name: "Lai Chi Kok"},
+        {code: "CKW", name: "Cheung Sha Wan"},
+        {code: "SSP", name: "Sham Shui Po"},
+        {code: "PRE", name: "Prince Edward"},
+        {code: "MOK", name: "Mong Kok"},
+        {code: "YMT", name: "Yau Ma Tei"},
+        {code: "JOR", name: "Jordan"},
+        {code: "TST", name: "Tsim Sha Tsui"},
+        {code: "ADM", name: "Admiralty"},
+        {code: "CEN", name: "Central"}
+      ]},
+      ISL: { name: "Island Line", color: "#0071c6", stations: [
+        {code: "KET", name: "Kennedy Town"},
+        {code: "HKU", name: "HKU"},
+        {code: "SYP", name: "Sai Ying Pun"},
+        {code: "SHW", name: "Sheung Wan"},
+        {code: "CEN", name: "Central"},
+        {code: "ADM", name: "Admiralty"},
+        {code: "WAC", name: "Wan Chai"},
+        {code: "CAB", name: "Causeway Bay"},
+        {code: "TIH", name: "Tin Hau"},
+        {code: "FOH", name: "Fortress Hill"},
+        {code: "NOP", name: "North Point"},
+        {code: "QUB", name: "Quarry Bay"},
+        {code: "TAK", name: "Tai Koo"},
+        {code: "SWH", name: "Sai Wan Ho"},
+        {code: "SKW", name: "Shau Kei Wan"},
+        {code: "HFC", name: "Heng Fa Chuen"},
+        {code: "CHW", name: "Chai Wan"}
+      ]},
+      KTL: { name: "Kwun Tong Line", color: "#1cbcad", stations: [
+        {code: "WHA", name: "Whampoa"},
+        {code: "HOM", name: "Ho Man Tin"},
+        {code: "YMT", name: "Yau Ma Tei"},
+        {code: "MOK", name: "Mong Kok"},
+        {code: "PRE", name: "Prince Edward"},
+        {code: "SKM", name: "Shek Kip Mei"},
+        {code: "KOT", name: "Kowloon Tong"},
+        {code: "LOF", name: "Lok Fu"},
+        {code: "WTS", name: "Wong Tai Sin"},
+        {code: "DIH", name: "Diamond Hill"},
+        {code: "CHH", name: "Choi Hung"},
+        {code: "KOB", name: "Kowloon Bay"},
+        {code: "NTK", name: "Ngau Tau Kok"},
+        {code: "KWT", name: "Kwun Tong"},
+        {code: "LAT", name: "Lam Tin"},
+        {code: "YAT", name: "Yau Tong"},
+        {code: "TIK", name: "Tiu Keng Leng"}
+      ]},
+      DRL: { name: "Disneyland Resort Line", color: "#e6008b", stations: [
+        {code: "SUN", name: "Sunny Bay"},
+        {code: "DIS", name: "Disneyland Resort"}
+      ]}
+    };
+
+    // Direction names per line (UP and DOWN)
+    const directions = {
+      AEL: { UP: "to AsiaWorld-Expo", DOWN: "to Hong Kong" },
+      TCL: { UP: "to Tung Chung", DOWN: "to Hong Kong" },
+      TML: { UP: "to Wu Kai Sha", DOWN: "to Tuen Mun" },
+      TKL: { UP: "to Po Lam / LOHAS Park", DOWN: "to North Point" },
+      EAL: { UP: "to Lo Wu / Lok Ma Chau", DOWN: "to Admiralty" },
+      SIL: { UP: "to South Horizons", DOWN: "to Admiralty" },
+      TWL: { UP: "to Tsuen Wan", DOWN: "to Central" },
+      ISL: { UP: "to Chai Wan", DOWN: "to Kennedy Town" },
+      KTL: { UP: "to Tiu Keng Leng", DOWN: "to Whampoa" },
+      DRL: { UP: "to Disneyland Resort", DOWN: "to Sunny Bay" }
+    };
+
+    let currentLine = null;
+    let currentStation = null;
+
+    const linesDiv = document.getElementById('lines');
+    const stationsDiv = document.getElementById('stations');
+    const resultDiv = document.getElementById('result');
+    const loadingDiv = document.getElementById('loading');
+    const contentDiv = document.getElementById('content');
+    const statusDiv = document.getElementById('status');
+
+    // Render line buttons
+    Object.keys(mtrData).forEach(line => {
+      const btn = document.createElement('button');
+      btn.className = `line-btn ${line}`;
+      btn.style.backgroundColor = mtrData[line].color;
+      btn.textContent = mtrData[line].name;
+      btn.onclick = () => selectLine(line);
+      linesDiv.appendChild(btn);
+    });
+
+    function selectLine(line) {
+      document.querySelectorAll('.line-btn').forEach(b => b.classList.remove('active'));
+      document.querySelector(`.line-btn.${line}`).classList.add('active');
+
+      currentLine = line;
+      currentStation = null;
+
+      stationsDiv.innerHTML = '';
+      resultDiv.classList.remove('show');
+      contentDiv.innerHTML = '';
+      statusDiv.innerHTML = '';
+
+      mtrData[line].stations.forEach(stn => {
+        const btn = document.createElement('div');
+        btn.className = 'station-btn';
+        btn.textContent = stn.name;
+        btn.onclick = () => selectStation(line, stn.code, stn.name);
+        stationsDiv.appendChild(btn);
+      });
+    }
+
+    async function selectStation(line, staCode, staName) {
+      document.querySelectorAll('.station-btn').forEach(b => b.classList.remove('active'));
+      event.target.classList.add('active');
+
+      currentStation = staCode;
+
+      resultDiv.classList.add('show');
+      loadingDiv.style.display = 'block';
+      contentDiv.innerHTML = '';
+      statusDiv.innerHTML = '';
+
+      try {
+        const res = await fetch(`https://rt.data.gov.hk/v1/transport/mtr/getSchedule.php?line=${line}&sta=${staCode}`);
+        const data = await res.json();
+
+        loadingDiv.style.display = 'none';
+
+        if (data.status !== 1 || !data.data || !data.data[`${line}-${staCode}`]) {
+          contentDiv.innerHTML = '<p>No real-time data available at the moment.</p>';
+          statusDiv.innerHTML = data.message || 'Service status unknown';
+          return;
+        }
+
+        const stationData = data.data[`${line}-${staCode}`];
+        const isDelay = data.isdelay === 'Y';
+
+        let html = `<h2>${staName} Station</h2>`;
+        html += '<div class="platforms">';
+
+        html += buildPlatform('UP', stationData.UP || [], line);
+        html += buildPlatform('DOWN', stationData.DOWN || [], line);
+
+        html += '</div>';
+
+        contentDiv.innerHTML = html;
+
+        let statusText = `Data updated at: ${new Date(data.curr_time).toLocaleTimeString()}`;
+        if (isDelay) statusText += ' <span class="delay">(Delay reported)</span>';
+        statusDiv.innerHTML = statusText;
+
+      } catch (err) {
+        loadingDiv.style.display = 'none';
+        contentDiv.innerHTML = '<p>Failed to load data. Please try again later.</p>';
+        console.error(err);
+      }
+    }
+
+    function buildPlatform(dir, trains, line) {
+      const dirName = directions[line][dir] || dir;
+      let html = `<div class="platform">`;
+      html += `<h3>Platform towards ${dirName}</h3>`;
+      html += `<div class="first-train"><strong>First train of the day:</strong> around 06:00 (weekdays; varies by line)</div>`;
+      html += `<ul class="trains">`;
+
+      if (trains.length === 0) {
+        html += `<li>No upcoming trains</li>`;
+      } else {
+        trains.forEach(train => {
+          if (train.valid !== 'Y') return;
+
+          const timeStr = train.time === '-' ? 'Terminating' : new Date(train.time).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
+          const destName = mtrData[line].stations.find(s => s.code === train.dest)?.name || train.dest;
+
+          let ttntText = '';
+          let hurryIcon = '';
+          if (train.ttnt && !isNaN(parseInt(train.ttnt))) {
+            const minutes = parseInt(train.ttnt);
+            ttntText = `(${minutes} min)`;
+            if (minutes >= 2 && minutes <= 5) {
+              hurryIcon = '<span class="hurry" aria-label="Hurry! Train arriving soon">🏃</span>';
+            }
+          }
+
+          html += `
+            <li class="train">
+              <div style="display:flex; align-items:center;">
+                ${hurryIcon}
+                <div>
+                  <div class="time">${timeStr} ${ttntText}</div>
+                  <div class="dest">→ ${destName}</div>
+                </div>
+              </div>
+              <div class="plat">Plat ${train.plat}</div>
+            </li>`;
+        });
+      }
+
+      html += `</ul></div>`;
+      return html;
+    }
+
+    // Auto-refresh every 30 seconds when a station is selected
+    setInterval(() => {
+      if (currentLine && currentStation) {
+        const activeStationBtn = document.querySelector('.station-btn.active');
+        if (activeStationBtn) {
+          const staName = activeStationBtn.textContent;
+          selectStation(currentLine, currentStation, staName);
+        }
+      }
+    }, 30000);
+  </script>
+</body>
+</html>
